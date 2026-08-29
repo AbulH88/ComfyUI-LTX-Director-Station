@@ -12,8 +12,10 @@ to be installed.
 ## Install
 
 ```
-git clone <this-repo> ComfyUI/custom_nodes/LTX-Director-Station
+git clone https://github.com/AbulH88/ComfyUI-LTX-Director-Station.git
 ```
+
+into your `ComfyUI/custom_nodes/` folder.
 
 Then restart ComfyUI. No extra Python dependencies.
 
@@ -21,7 +23,9 @@ Then restart ComfyUI. No extra Python dependencies.
 
 | Node | Purpose |
 |---|---|
-| **LTX Director Station (H3 style)** | The director. H3-style card UI. |
+| **LTX Director Station (All-in-One)** | The whole pipeline in one node, with the H3-style timeline UI. This is the one you want. |
+| **LTX Director Station Upscale (4K)** | Second pass: latent x2 -> refine -> tiled decode -> RTX VSR x2. Wire it to the All-in-One node. |
+| LTX Director Station (H3 style) | The plain director, for wiring a graph by hand. |
 | LTX Director Guide (Station) | Applies guides/keyframes to conditioning. |
 | LTX Director Crop Guides (Station) | Crops guide frames back off the latent. |
 | Clean Latent Slice (Station) | Latent slicing helper. |
@@ -49,6 +53,71 @@ built with the original node is read back correctly.
 No `cfg` / `steps` / `sampler` sliders. Unlike MiniMax H3 — which samples inside its
 node — LTX samples in the graph (Stage 1 / Stage 2 nodes). Drawing those controls here
 would give you dead widgets, so they stay where they actually work.
+
+## Example workflow
+
+`example_workflows/LTX_Director_Station_4K.json` is a pre-wired graph that goes
+from an empty timeline to a 4K video file. Drag it onto the ComfyUI canvas.
+
+```
+UNETLoader / CLIPLoader / VAELoader x2 / LatentUpscaleModelLoader
+        |
+  LTX Director Station (All-in-One)      <- render small, timeline UI here
+        |  video_latent, audio_latent, positive, negative, model
+  LTX Director Station Upscale (4K)      <- latent x2, refine, decode, RTX x2
+        |
+  CreateVideo -> SaveVideo
+```
+
+**First run**
+
+1. In the Director's timeline, add a prompt group: type a prompt, and add an
+   image if you want image-to-video.
+2. Leave `output_size` at **2.8K** for the first test - it is the fastest way to
+   confirm the chain runs. Switch to **4K** once it does.
+3. Queue.
+
+The console prints every phase, so you can see where time goes:
+
+```
+[LTX Station AIO] Encoding prompts and guides (0/4)
+[LTX Station AIO] Applying guides             (1/4)
+[LTX Station AIO] Sampling                    (2/4)
+[LTX Station AIO] Decoding frames             (3/4)
+[LTX Station AIO] Done                        (4/4)
+[LTX Station Upscale] Upscaling latent x2     (0/4)
+[LTX Station Upscale] Refining at 2x          (1/4)
+[LTX Station Upscale] Decoding frames         (2/4)
+[LTX Station Upscale] RTX Super Resolution    (3/4)
+[LTX Station Upscale] finished: 129 frame(s) at 3840x2176
+```
+
+The `decode:` line tells you which rung of the memory ladder was used, so a
+fallback to tiling is visible rather than silent.
+
+**Output sizes** (16:9; aspect comes from the timeline UI, so portrait and
+square work from the same setting)
+
+| output_size | renders at | final |
+|---|---|---|
+| 2.8K | 704x384 | 2816x1536 |
+| 3.5K | 864x480 | 3456x1920 |
+| **4K** | **960x544** | **3840x2176** |
+| 5K | 1216x688 | 4864x2752 |
+
+Nothing is generated at 4K: the model renders small, the latent is doubled and
+refined, and RTX Video Super Resolution does the final 2x. That is why a 32 GB
+card can produce 4K at all.
+
+**Models required** - the usual LTX 2.5 set (transformer, Gemma4 text encoder,
+video VAE, audio VAE) plus `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors`
+in a `latent_upscale_models` folder. The final 2x step needs an NVIDIA RTX VSR
+node pack; without one the chain still completes and stops at 1920x1088.
+The four loader nodes in the example point at the filenames used on the
+machine it was built on, so re-pick each one from your own dropdown.
+
+**If VRAM is tight** - turn on `low_vram` on the Director, or turn off
+`rtx_super_resolution` on the Upscale node.
 
 ## Licence and attribution
 

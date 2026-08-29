@@ -1,0 +1,732 @@
+{
+ "id": "ltx-director-station-4k",
+ "revision": 0,
+ "last_node_id": 100,
+ "last_link_id": 16,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "UNETLoader",
+   "pos": [
+    -820,
+    60
+   ],
+   "size": [
+    390,
+    82
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "links": [
+      1
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "UNETLoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "default"
+   ],
+   "title": "LTX 2.5 UNET",
+   "color": "#3f789e"
+  },
+  {
+   "id": 2,
+   "type": "CLIPLoader",
+   "pos": [
+    -820,
+    190
+   ],
+   "size": [
+    390,
+    110
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "CLIP",
+     "type": "CLIP",
+     "links": [
+      2
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CLIPLoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+    "ltxv",
+    "default"
+   ],
+   "title": "CLIP (Gemma4 / LTX 2.5)",
+   "color": "#3f789e"
+  },
+  {
+   "id": 3,
+   "type": "VAELoader",
+   "pos": [
+    -820,
+    340
+   ],
+   "size": [
+    390,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      3,
+      4
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAELoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\ltx-2.5-video-vae-bf16.safetensors"
+   ],
+   "title": "Video VAE",
+   "color": "#3f789e"
+  },
+  {
+   "id": 4,
+   "type": "VAELoader",
+   "pos": [
+    -820,
+    440
+   ],
+   "size": [
+    390,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      5,
+      6
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAELoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\ltx-2.5-audio-vae-bf16.safetensors"
+   ],
+   "title": "Audio VAE",
+   "color": "#3f789e"
+  },
+  {
+   "id": 5,
+   "type": "LatentUpscaleModelLoader",
+   "pos": [
+    -820,
+    540
+   ],
+   "size": [
+    390,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "LATENT_UPSCALE_MODEL",
+     "type": "LATENT_UPSCALE_MODEL",
+     "links": [
+      7
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LatentUpscaleModelLoader"
+   },
+   "widgets_values": [
+    "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+   ],
+   "title": "Latent Spatial Upscaler x2",
+   "color": "#3f789e"
+  },
+  {
+   "id": 10,
+   "type": "LTXDirectorStationAIO",
+   "pos": [
+    -360,
+    60
+   ],
+   "size": [
+    1000,
+    1400
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 1
+    },
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 2
+    },
+    {
+     "name": "audio_vae",
+     "type": "VAE",
+     "link": 5
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": []
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "links": []
+    },
+    {
+     "name": "frame_rate",
+     "type": "FLOAT",
+     "links": []
+    },
+    {
+     "name": "frame_count",
+     "type": "INT",
+     "links": []
+    },
+    {
+     "name": "video_latent",
+     "type": "LATENT",
+     "links": [
+      8
+     ]
+    },
+    {
+     "name": "audio_latent",
+     "type": "LATENT",
+     "links": [
+      9
+     ]
+    },
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "links": [
+      10
+     ]
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "links": [
+      11
+     ]
+    },
+    {
+     "name": "model",
+     "type": "MODEL",
+     "links": [
+      12
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LTXDirectorStationAIO"
+   },
+   "widgets_values": [
+    0.0,
+    5.0,
+    5.0,
+    0,
+    120,
+    120,
+    "",
+    "",
+    "",
+    0.001,
+    "",
+    0,
+    "randomize",
+    1.0,
+    12,
+    "euler_ancestral",
+    "linear_quadratic",
+    1.0,
+    "i2v — Image to Video",
+    120,
+    1344,
+    736,
+    1024,
+    "",
+    false,
+    true,
+    true,
+    24,
+    "seconds",
+    0,
+    0,
+    "maintain aspect ratio",
+    32,
+    18,
+    false,
+    1.0,
+    "4K  (render 960 - matches the Master workflow)",
+    false,
+    ""
+   ],
+   "title": "LTX Director Station (All-in-One)",
+   "color": "#8A8"
+  },
+  {
+   "id": 20,
+   "type": "LTXDirectorStationUpscale",
+   "pos": [
+    700,
+    60
+   ],
+   "size": [
+    430,
+    340
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 12
+    },
+    {
+     "name": "video_latent",
+     "type": "LATENT",
+     "link": 8
+    },
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "link": 10
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "link": 11
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 4
+    },
+    {
+     "name": "upscale_model",
+     "type": "LATENT_UPSCALE_MODEL",
+     "link": 7
+    },
+    {
+     "name": "audio_latent",
+     "type": "LATENT",
+     "link": 9
+    },
+    {
+     "name": "audio_vae",
+     "type": "VAE",
+     "link": 6
+    },
+    {
+     "name": "ref_image",
+     "type": "IMAGE",
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      13
+     ]
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "links": [
+      14
+     ]
+    },
+    {
+     "name": "frame_rate",
+     "type": "FLOAT",
+     "links": [
+      15
+     ]
+    },
+    {
+     "name": "frame_count",
+     "type": "INT",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LTXDirectorStationUpscale"
+   },
+   "widgets_values": [
+    42,
+    "fixed",
+    1.0,
+    "euler_ancestral",
+    "0.85, 0.7250, 0.4219, 0.0",
+    24.0,
+    1.0,
+    true,
+    "ULTRA",
+    2.0
+   ],
+   "title": "LTX Director Station Upscale (4K)",
+   "color": "#b58"
+  },
+  {
+   "id": 30,
+   "type": "CreateVideo",
+   "pos": [
+    1200,
+    60
+   ],
+   "size": [
+    300,
+    130
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 13
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "link": 14
+    },
+    {
+     "name": "fps",
+     "type": "FLOAT",
+     "link": 15,
+     "widget": {
+      "name": "fps"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      16
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CreateVideo"
+   },
+   "widgets_values": [
+    24,
+    8,
+    "sRGB"
+   ],
+   "color": "#b58"
+  },
+  {
+   "id": 31,
+   "type": "SaveVideo",
+   "pos": [
+    1200,
+    240
+   ],
+   "size": [
+    400,
+    130
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "link": 16
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "SaveVideo"
+   },
+   "widgets_values": [
+    "video/LTX_Station_4K",
+    "auto",
+    "auto"
+   ],
+   "color": "#b58"
+  },
+  {
+   "id": 90,
+   "type": "MarkdownNote",
+   "pos": [
+    -1320,
+    60
+   ],
+   "size": [
+    460,
+    620
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "MarkdownNote"
+   },
+   "widgets_values": [
+    "# LTX Director Station — 4K\n\n**Chain:** render small → latent x2 → refine → tiled decode → RTX x2\n\n## First run\n1. In the Director's timeline: one prompt group, add an image\n   (`Choose image` / `From library`) and type a prompt.\n2. Set **output_size = 2.8K** for the first test — fastest way to\n   confirm the chain works. Switch to **4K** once it does.\n3. Queue.\n\n## Console should show\n```\nEncoding prompts and guides (0/4)\nApplying guides             (1/4)\nSampling                    (2/4)\nDecoding frames             (3/4)\nDone                        (4/4)\n[Upscale] Upscaling latent x2 / Refining at 2x / RTX Super Resolution\n```\n\n## Sizes (16:9)\n| output_size | render | final |\n|---|---|---|\n| 2.8K | 704x384 | 2816x1536 |\n| 3.5K | 864x480 | 3456x1920 |\n| **4K** | **960x544** | **3840x2176** |\n\nAspect comes from the timeline UI dropdown (16:9 / 9:16 / 1:1), so\nportrait and square work from the same setting. Megapixels is hidden\n— it no longer affects anything.\n\n## If VRAM is tight\n- Director: turn on `low_vram`\n- Upscale: turn OFF `rtx_super_resolution` to stop at 1920x1088"
+   ],
+   "title": "README — start here",
+   "color": "#432",
+   "bgcolor": "#653"
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   10,
+   0,
+   "MODEL"
+  ],
+  [
+   2,
+   2,
+   0,
+   10,
+   1,
+   "CLIP"
+  ],
+  [
+   3,
+   3,
+   0,
+   10,
+   3,
+   "VAE"
+  ],
+  [
+   4,
+   3,
+   0,
+   20,
+   4,
+   "VAE"
+  ],
+  [
+   5,
+   4,
+   0,
+   10,
+   2,
+   "VAE"
+  ],
+  [
+   6,
+   4,
+   0,
+   20,
+   7,
+   "VAE"
+  ],
+  [
+   7,
+   5,
+   0,
+   20,
+   5,
+   "LATENT_UPSCALE_MODEL"
+  ],
+  [
+   8,
+   10,
+   4,
+   20,
+   1,
+   "LATENT"
+  ],
+  [
+   9,
+   10,
+   5,
+   20,
+   6,
+   "LATENT"
+  ],
+  [
+   10,
+   10,
+   6,
+   20,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   11,
+   10,
+   7,
+   20,
+   3,
+   "CONDITIONING"
+  ],
+  [
+   12,
+   10,
+   8,
+   20,
+   0,
+   "MODEL"
+  ],
+  [
+   13,
+   20,
+   0,
+   30,
+   0,
+   "IMAGE"
+  ],
+  [
+   14,
+   20,
+   1,
+   30,
+   1,
+   "AUDIO"
+  ],
+  [
+   15,
+   20,
+   2,
+   30,
+   2,
+   "FLOAT"
+  ],
+  [
+   16,
+   30,
+   0,
+   31,
+   0,
+   "VIDEO"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "Models",
+   "bounding": [
+    -840,
+    10,
+    430,
+    620
+   ],
+   "color": "#3f789e",
+   "font_size": 24,
+   "flags": {}
+  },
+  {
+   "id": 2,
+   "title": "Director — timeline & prompts",
+   "bounding": [
+    -380,
+    10,
+    1040,
+    1470
+   ],
+   "color": "#8A8",
+   "font_size": 24,
+   "flags": {}
+  },
+  {
+   "id": 3,
+   "title": "Upscale to 4K",
+   "bounding": [
+    680,
+    10,
+    470,
+    420
+   ],
+   "color": "#b58",
+   "font_size": 24,
+   "flags": {}
+  },
+  {
+   "id": 4,
+   "title": "Output",
+   "bounding": [
+    1180,
+    10,
+    450,
+    420
+   ],
+   "color": "#b58",
+   "font_size": 24,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "note": "LTX Director Station 4K chain",
+  "ds": {
+   "scale": 0.45,
+   "offset": [
+    1500,
+    220
+   ]
+  }
+ },
+ "version": 0.4
+}
