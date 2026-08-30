@@ -25,10 +25,15 @@ video_latent / audio_latent / positive / negative / model outputs.
 
 import gc
 import logging
+import os
+import subprocess
+import uuid
+import wave
+from fractions import Fraction
 
 import comfy.samplers
 import comfy.nested_tensor
-from comfy_api.latest import io
+from comfy_api.latest import InputImpl, io
 
 from .aio import _cleanup_vram, _is_oom, _nodes
 from .chunk_refine import (
@@ -179,6 +184,12 @@ def build_upscale(execute_node, unpack):
                                          "to avoid a giant 4K GPU allocation. 16 is a "
                                          "good setting for 128 GB RAM."),
                     io.Boolean.Input(
+                        "stream_rtx_video", default=True, optional=True,
+                        tooltip="Write RTX batches directly to a temporary H.264 MP4 "
+                                "and return it through the video output. Connect video "
+                                "directly to Save Video; bypass Create Video.",
+                    ),
+                    io.Boolean.Input(
                         "unload_between_stages", default=True, optional=True,
                         tooltip="Explicitly unload inactive models and clear CUDA cache "
                                 "between latent upscale, 2x refinement, final decode, and "
@@ -206,6 +217,7 @@ def build_upscale(execute_node, unpack):
                     io.Audio.Output(display_name="audio"),
                     io.Float.Output(display_name="frame_rate"),
                     io.Int.Output(display_name="frame_count"),
+                    io.Video.Output(display_name="video"),
                 ],
                 hidden=[io.Hidden.unique_id],
             )
@@ -258,6 +270,7 @@ def build_upscale(execute_node, unpack):
                     sigmas="0.85, 0.7250, 0.4219, 0.0", ref_strength=1.0,
                     rtx_super_resolution=True, rtx_quality="ULTRA", rtx_multiplier=2.0,
                     rtx_batch_size=16,
+                    stream_rtx_video=True,
                     unload_between_stages=True,
                     chunked_refinement=True, refine_overlap_frames=32,
                     refine_chunk_mode="prompt groups",
@@ -431,6 +444,7 @@ def build_upscale(execute_node, unpack):
                 raise err
 
             # 5. RTX Video Super Resolution -> 4K.
+            streamed_video_path = None
             if rtx_super_resolution:
                 cls._progress(node_id, "rtx", "RTX Super Resolution", 3, 4)
                 # Decoding is complete; the refined latent and VAE do not need
@@ -460,42 +474,100 @@ def build_upscale(execute_node, unpack):
                             quality=str(rtx_quality), deblur="OFF")),
                     )
                     last = None
-                    # Run VSR in bounded batches and immediately move each result
-                    # to CPU uint8. This preserves the normal video pixel format
-                    # while preventing the RTX node from allocating all 4K frames
-                    # at once (which previously could exceed 150 GB).
-                    import torch
-                    rtx_parts = []
-                    for batch_start in range(0, int(images.shape[0]), max(2, int(rtx_batch_size))):
-                        batch = images[batch_start:batch_start + max(2, int(rtx_batch_size))]
-                        batch_last = None
+                    if stream_rtx_video:
+                        # Encode each bounded RTX result immediately. The uint8
+                        # conversion belongs at the encoder boundary; returning
+                        # uint8 through IMAGE would make Create Video apply the
+                        # 0..1 conversion a second time and corrupt the colors.
+                        import av
+                        import folder_paths
+
+                        temp_dir = folder_paths.get_temp_directory()
+                        os.makedirs(temp_dir, exist_ok=True)
+                        token = uuid.uuid4().hex
+                        silent_path = os.path.join(temp_dir, f"ltx_rtx_{token}_silent.mp4")
+                        streamed_video_path = os.path.join(temp_dir, f"ltx_rtx_{token}.mp4")
+                        container = None
+                        stream = None
+                        selected_variant = None
+                        try:
+                            container = av.open(silent_path, mode="w")
+                            total_frames = int(images.shape[0])
+                            batch_size = max(2, int(rtx_batch_size))
+                            for batch_start in range(0, total_frames, batch_size):
+                                batch = images[batch_start:batch_start + batch_size]
+                                batch_last = None
+                                choices = ((selected_variant,) if selected_variant else variants)
+                                for variant in choices:
+                                    label, kw = variant
+                                    try:
+                                        out = cls._run("RTXVideoSuperResolution",
+                                                       images=batch, **kw)[0]
+                                        selected_variant = variant
+                                        batch_last = None
+                                        break
+                                    except TypeError as exc:
+                                        batch_last = exc
+                                    except Exception as exc:
+                                        batch_last = exc
+                                        break
+                                if batch_last is not None:
+                                    raise batch_last
+
+                                out_cpu = out.detach().clamp(0, 1).to("cpu")
+                                if stream is None:
+                                    height, width = int(out_cpu.shape[1]), int(out_cpu.shape[2])
+                                    stream = container.add_stream(
+                                        "libx264",
+                                        rate=Fraction(str(float(frame_rate or 24.0))))
+                                    stream.width = width
+                                    stream.height = height
+                                    stream.pix_fmt = "yuv420p"
+                                    stream.options = {"crf": "18", "preset": "medium"}
+                                for frame_tensor in out_cpu:
+                                    rgb = (frame_tensor * 255.0 + 0.5).to(
+                                        __import__("torch").uint8).numpy()
+                                    frame = av.VideoFrame.from_ndarray(rgb, format="rgb24")
+                                    for packet in stream.encode(frame):
+                                        container.mux(packet)
+                                del out, out_cpu
+                                _cleanup_vram(unload_models=False)
+                                log.info("[LTX Station Upscale] RTX batch %d-%d streamed",
+                                         batch_start,
+                                         min(total_frames - 1, batch_start + batch_size - 1))
+                            if stream is None:
+                                raise RuntimeError("RTX produced no frames")
+                            for packet in stream.encode():
+                                container.mux(packet)
+                            container.close()
+                            container = None
+                            # Audio is muxed after its decoder runs below.
+                            streamed_video_path = (silent_path, streamed_video_path)
+                        except Exception as exc:
+                            last = exc
+                            if container is not None:
+                                container.close()
+                            for path in (silent_path, streamed_video_path):
+                                if isinstance(path, str) and os.path.exists(path):
+                                    try:
+                                        os.remove(path)
+                                    except OSError:
+                                        pass
+                            streamed_video_path = None
+                    else:
+                        # Compatibility path for short videos only. This returns
+                        # a complete 4K IMAGE tensor and can consume substantial RAM.
                         for label, kw in variants:
                             try:
-                                out = cls._run("RTXVideoSuperResolution",
-                                               images=batch, **kw)[0]
-                                # Comfy video encoders accept uint8 CPU frames;
-                                # converting here releases the GPU batch promptly.
-                                if out.is_cuda:
-                                    out = out.detach().to("cpu")
-                                out = (out.clamp(0, 1) * 255.0 + 0.5).to(torch.uint8)
-                                rtx_parts.append(out)
-                                batch_last = None
+                                images = cls._run("RTXVideoSuperResolution",
+                                                  images=images, **kw)[0]
+                                last = None
                                 break
                             except TypeError as exc:
-                                batch_last = exc
+                                last = exc
                             except Exception as exc:
-                                batch_last = exc
+                                last = exc
                                 break
-                        if batch_last is not None:
-                            last = batch_last
-                            break
-                        log.info("[LTX Station Upscale] RTX batch %d-%d complete",
-                                 batch_start, batch_start + int(batch.shape[0]) - 1)
-                    if last is None and rtx_parts:
-                        images = torch.cat(rtx_parts, dim=0)
-                        del rtx_parts
-                    elif last is None:
-                        last = RuntimeError("RTX produced no frames")
                     if last is not None:
                         log.warning("[LTX Station Upscale] RTX super resolution failed "
                                     "(%s) - returning the 2x result.", last)
@@ -511,6 +583,58 @@ def build_upscale(execute_node, unpack):
                 except Exception as exc:
                     log.warning("[LTX Station Upscale] audio decode failed: %s", exc)
 
+            # Finalize the streamed RTX video and mux decoded audio without
+            # re-encoding the already-compressed H.264 picture stream.
+            video = None
+            if isinstance(streamed_video_path, tuple):
+                silent_path, final_path = streamed_video_path
+                muxed = False
+                wav_path = None
+                if audio is not None:
+                    try:
+                        import numpy as np
+                        from imageio_ffmpeg import get_ffmpeg_exe
+
+                        waveform = audio["waveform"].detach().to("cpu")
+                        while waveform.ndim > 2:
+                            waveform = waveform[0]
+                        if waveform.ndim == 1:
+                            waveform = waveform.unsqueeze(0)
+                        pcm = (waveform.clamp(-1, 1).transpose(0, 1).numpy()
+                               * 32767.0).astype(np.int16)
+                        wav_path = os.path.splitext(final_path)[0] + ".wav"
+                        with wave.open(wav_path, "wb") as wav:
+                            wav.setnchannels(int(pcm.shape[1]))
+                            wav.setsampwidth(2)
+                            wav.setframerate(int(audio.get("sample_rate", 48000)))
+                            wav.writeframes(pcm.tobytes())
+                        result = subprocess.run([
+                            get_ffmpeg_exe(), "-y", "-loglevel", "error",
+                            "-i", silent_path, "-i", wav_path,
+                            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                            "-shortest", final_path,
+                        ], capture_output=True, text=True, check=False)
+                        if result.returncode != 0:
+                            raise RuntimeError(result.stderr.strip() or "ffmpeg mux failed")
+                        muxed = True
+                    except Exception as exc:
+                        log.warning("[LTX Station Upscale] audio mux failed; returning "
+                                    "silent RTX video: %s", exc)
+                    finally:
+                        if wav_path and os.path.exists(wav_path):
+                            try:
+                                os.remove(wav_path)
+                            except OSError:
+                                pass
+                if muxed:
+                    try:
+                        os.remove(silent_path)
+                    except OSError:
+                        pass
+                else:
+                    os.replace(silent_path, final_path)
+                video = InputImpl.VideoFromFile(final_path)
+
             try:
                 frame_count = int(images.shape[0])
                 h, w = int(images.shape[1]), int(images.shape[2])
@@ -520,6 +644,7 @@ def build_upscale(execute_node, unpack):
                 frame_count = 0
 
             cls._progress(node_id, "finish", "Done", 4, 4)
-            return io.NodeOutput(images, audio, float(frame_rate or 24.0), frame_count)
+            return io.NodeOutput(
+                images, audio, float(frame_rate or 24.0), frame_count, video)
 
     return LTXDirectorStationUpscale

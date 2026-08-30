@@ -2,7 +2,7 @@
  "id": "ltx-director-station-4k",
  "revision": 0,
  "last_node_id": 100,
- "last_link_id": 16,
+ "last_link_id": 17,
  "nodes": [
   {
    "id": 1,
@@ -379,28 +379,29 @@
     {
      "name": "images",
      "type": "IMAGE",
-     "links": [
-      13
-     ]
+     "links": []
     },
     {
      "name": "audio",
      "type": "AUDIO",
-     "links": [
-      14
-     ]
+     "links": []
     },
     {
      "name": "frame_rate",
      "type": "FLOAT",
-     "links": [
-      15
-     ]
+     "links": []
     },
     {
      "name": "frame_count",
      "type": "INT",
      "links": []
+    },
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": [
+      17
+     ]
     }
    ],
    "properties": {
@@ -416,7 +417,13 @@
     1.0,
     true,
     "ULTRA",
-    2.0
+    2.0,
+    16,
+    true,
+    true,
+    true,
+    32,
+    "prompt groups"
    ],
    "title": "LTX Director Station Upscale (4K)",
    "color": "#b58"
@@ -434,22 +441,22 @@
    ],
    "flags": {},
    "order": 0,
-   "mode": 0,
+   "mode": 2,
    "inputs": [
     {
      "name": "images",
      "type": "IMAGE",
-     "link": 13
+     "link": null
     },
     {
      "name": "audio",
      "type": "AUDIO",
-     "link": 14
+     "link": null
     },
     {
      "name": "fps",
      "type": "FLOAT",
-     "link": 15,
+     "link": null,
      "widget": {
       "name": "fps"
      }
@@ -459,9 +466,7 @@
     {
      "name": "VIDEO",
      "type": "VIDEO",
-     "links": [
-      16
-     ]
+     "links": []
     }
    ],
    "properties": {
@@ -492,7 +497,7 @@
     {
      "name": "video",
      "type": "VIDEO",
-     "link": 16
+     "link": 17
     }
    ],
    "outputs": [],
@@ -631,33 +636,9 @@
    "MODEL"
   ],
   [
-   13,
+   17,
    20,
-   0,
-   30,
-   0,
-   "IMAGE"
-  ],
-  [
-   14,
-   20,
-   1,
-   30,
-   1,
-   "AUDIO"
-  ],
-  [
-   15,
-   20,
-   2,
-   30,
-   2,
-   "FLOAT"
-  ],
-  [
-   16,
-   30,
-   0,
+   4,
    31,
    0,
    "VIDEO"
