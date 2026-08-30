@@ -300,7 +300,7 @@
     "Node name for S&R": "MiniMaxH3Director"
    },
    "widgets_values": [
-    "t2v — 文生视频(Text to Video)",
+    "i2v — 图生视频(Image to Video)",
     "",
     "Sampling settings",
     1,
