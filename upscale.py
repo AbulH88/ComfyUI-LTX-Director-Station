@@ -172,6 +172,12 @@ def build_upscale(execute_node, unpack):
                                    default="ULTRA", optional=True),
                     io.Float.Input("rtx_multiplier", default=2.0, min=1.0, max=4.0, step=0.5,
                                    optional=True),
+                    io.Int.Input("rtx_batch_size", default=16, min=2, max=64, step=2,
+                                 optional=True,
+                                 tooltip="Frames sent to RTX VSR at once. Results are "
+                                         "converted to 8-bit CPU frames between batches "
+                                         "to avoid a giant 4K GPU allocation. 16 is a "
+                                         "good setting for 128 GB RAM."),
                     io.Boolean.Input(
                         "unload_between_stages", default=True, optional=True,
                         tooltip="Explicitly unload inactive models and clear CUDA cache "
@@ -251,6 +257,7 @@ def build_upscale(execute_node, unpack):
                     seed=42, cfg=1.0, sampler_name="euler_ancestral",
                     sigmas="0.85, 0.7250, 0.4219, 0.0", ref_strength=1.0,
                     rtx_super_resolution=True, rtx_quality="ULTRA", rtx_multiplier=2.0,
+                    rtx_batch_size=16,
                     unload_between_stages=True,
                     chunked_refinement=True, refine_overlap_frames=32,
                     refine_chunk_mode="prompt groups",
@@ -453,18 +460,42 @@ def build_upscale(execute_node, unpack):
                             quality=str(rtx_quality), deblur="OFF")),
                     )
                     last = None
-                    for label, kw in variants:
-                        try:
-                            images = cls._run("RTXVideoSuperResolution",
-                                              images=images, **kw)[0]
-                            last = None
+                    # Run VSR in bounded batches and immediately move each result
+                    # to CPU uint8. This preserves the normal video pixel format
+                    # while preventing the RTX node from allocating all 4K frames
+                    # at once (which previously could exceed 150 GB).
+                    import torch
+                    rtx_parts = []
+                    for batch_start in range(0, int(images.shape[0]), max(2, int(rtx_batch_size))):
+                        batch = images[batch_start:batch_start + max(2, int(rtx_batch_size))]
+                        batch_last = None
+                        for label, kw in variants:
+                            try:
+                                out = cls._run("RTXVideoSuperResolution",
+                                               images=batch, **kw)[0]
+                                # Comfy video encoders accept uint8 CPU frames;
+                                # converting here releases the GPU batch promptly.
+                                if out.is_cuda:
+                                    out = out.detach().to("cpu")
+                                out = (out.clamp(0, 1) * 255.0 + 0.5).to(torch.uint8)
+                                rtx_parts.append(out)
+                                batch_last = None
+                                break
+                            except TypeError as exc:
+                                batch_last = exc
+                            except Exception as exc:
+                                batch_last = exc
+                                break
+                        if batch_last is not None:
+                            last = batch_last
                             break
-                        except TypeError as exc:
-                            # Wrong pack for this signature - try the next shape.
-                            last = exc
-                        except Exception as exc:
-                            last = exc
-                            break
+                        log.info("[LTX Station Upscale] RTX batch %d-%d complete",
+                                 batch_start, batch_start + int(batch.shape[0]) - 1)
+                    if last is None and rtx_parts:
+                        images = torch.cat(rtx_parts, dim=0)
+                        del rtx_parts
+                    elif last is None:
+                        last = RuntimeError("RTX produced no frames")
                     if last is not None:
                         log.warning("[LTX Station Upscale] RTX super resolution failed "
                                     "(%s) - returning the 2x result.", last)
