@@ -1186,6 +1186,18 @@ def _encode_relay(model, clip, latent, global_prompt, local_prompts, segment_len
     patched = model.clone()
     apply_patches(patched, arch, mask_fn)
 
+    # Retain the small, tensor-free temporal specification so downstream
+    # chunked refinement can rebuild the exact PromptRelay mask with a global
+    # frame offset. Conditioning embeddings remain unchanged.
+    patched.model_options.setdefault("transformer_options", {})["promptrelay_spec"] = {
+        "arch": arch,
+        "token_ranges": [(int(s), int(e)) for s, e in token_ranges],
+        "segment_lengths": [int(x) for x in effective_lengths],
+        "epsilon": float(epsilon),
+        "relay_options": None,
+        "temporal_stride": int(temporal_stride),
+    }
+
     return patched, conditioning
 
 

@@ -152,7 +152,11 @@ def _make_ltx_mask_wrapper(underlying, mask_fn, attr):
             debug_log(f"wrapped called: x.shape={list(x.shape)} context.shape={list(context.shape) if context is not None else None} mask_is_none={mask is None}")
         if context is not None:
             opts = {**transformer_options, "promptrelay_attn_type": attr}
-            pr_mask = mask_fn(x.shape[1], context.shape[1], x.dtype, x.device, opts)
+            # Chunked refinement replaces the full-timeline mask in the cloned
+            # model's runtime transformer options. Fall back to the mask captured
+            # when PromptRelay originally wrapped the model.
+            active_mask_fn = transformer_options.get("promptrelay_mask_fn", mask_fn)
+            pr_mask = active_mask_fn(x.shape[1], context.shape[1], x.dtype, x.device, opts)
             if _DEBUG:
                 debug_log(f"mask_fn returned pr_mask_is_none={pr_mask is None}")
             if pr_mask is not None:

@@ -27,9 +27,14 @@ import gc
 import logging
 
 import comfy.samplers
+import comfy.nested_tensor
 from comfy_api.latest import io
 
 from .aio import _cleanup_vram, _is_oom, _nodes
+from .chunk_refine import (
+    plan_chunks, proportional_bounds, shifted_promptrelay_segments, slice_tensor_time,
+)
+from .vendor.prompt_relay import create_mask_fn
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +76,34 @@ def _stage_cleanup(stage: str, enabled: bool, unload_models: bool = True) -> Non
         )
     else:
         log.info("[LTX Station Upscale] cleanup %s: unload=%s", stage, unload_models)
+
+
+class _FixedNoise:
+    def __init__(self, value):
+        self.value = value
+        self.seed = 0
+
+    def generate_noise(self, _input_latent):
+        return self.value
+
+
+def _latent_slice(latent, start, end):
+    result = dict(latent)
+    result["samples"] = slice_tensor_time(latent["samples"], start, end)
+    mask = latent.get("noise_mask")
+    if mask is not None and not getattr(mask, "is_nested", False) and mask.ndim >= 5:
+        result["noise_mask"] = slice_tensor_time(mask, start, end)
+    else:
+        result.pop("noise_mask", None)
+    result.pop("batch_index", None)
+    return result
+
+
+def _latent_from_cores(cores):
+    if not cores:
+        return None
+    return {"samples": __import__("torch").cat(
+        [core["samples"].detach().cpu() for core in cores], dim=2)}
 
 
 def build_upscale(execute_node, unpack):
@@ -145,6 +178,22 @@ def build_upscale(execute_node, unpack):
                                 "between latent upscale, 2x refinement, final decode, and "
                                 "RTX super resolution. Recommended for long timelines.",
                     ),
+                    io.Boolean.Input(
+                        "chunked_refinement", default=True, optional=True,
+                        tooltip="Refine long timelines in overlapping prompt-group "
+                                "windows. Preserves full quality and prevents enormous "
+                                "full-timeline positional embeddings.",
+                    ),
+                    io.Int.Input(
+                        "refine_overlap_frames", default=32, min=8, max=128, step=8,
+                        optional=True,
+                        tooltip="Pixel-frame context shared around each refinement "
+                                "window. Edge results are discarded, not crossfaded.",
+                    ),
+                    io.Combo.Input(
+                        "refine_chunk_mode", options=["prompt groups", "fixed"],
+                        default="prompt groups", optional=True,
+                    ),
                 ],
                 outputs=[
                     io.Image.Output(display_name="images"),
@@ -203,6 +252,8 @@ def build_upscale(execute_node, unpack):
                     sigmas="0.85, 0.7250, 0.4219, 0.0", ref_strength=1.0,
                     rtx_super_resolution=True, rtx_quality="ULTRA", rtx_multiplier=2.0,
                     unload_between_stages=True,
+                    chunked_refinement=True, refine_overlap_frames=32,
+                    refine_chunk_mode="prompt groups",
                     **_ignored) -> io.NodeOutput:
 
             node_id = getattr(getattr(cls, "hidden", None), "unique_id", None)
@@ -228,30 +279,121 @@ def build_upscale(execute_node, unpack):
             _stage_cleanup("before 2x refinement", bool(unload_between_stages),
                            unload_models=True)
 
-            # 3. Short refine pass over the doubled latent.
+            # 3. Short refine pass over the doubled latent. Long timelines are
+            # refined in prompt-group-aligned temporal windows. Overlap exists
+            # only as model context; only each stable core is assembled.
             cls._progress(node_id, "sample", "Refining at 2x", 1, 4)
-            if audio_latent is not None:
-                av = cls._run("LTXVConcatAVLatent",
-                              video_latent=up, audio_latent=audio_latent)[0]
-            else:
-                av = up
-
-            guider = cls._run("CFGGuider", model=model, positive=positive,
-                              negative=negative, cfg=float(cfg))[0]
             sampler = cls._run("KSamplerSelect", sampler_name=sampler_name)[0]
             sig = cls._run("ManualSigmas", sigmas=str(sigmas))[0]
-            noise = cls._run("RandomNoise", noise_seed=int(seed))[0]
-            sampled = cls._run("SamplerCustomAdvanced", noise=noise, guider=guider,
-                               sampler=sampler, sigmas=sig, latent_image=av)[0]
+            noise_factory = cls._run("RandomNoise", noise_seed=int(seed))[0]
 
-            if audio_latent is not None:
-                vid_lat, aud_lat = cls._run("LTXVSeparateAVLatent", av_latent=sampled)[:2]
+            full_av = (cls._run("LTXVConcatAVLatent", video_latent=up,
+                                audio_latent=audio_latent)[0]
+                       if audio_latent is not None else up)
+            full_noise = noise_factory.generate_noise(full_av)
+            video_total = int(up["samples"].shape[2])
+            audio_total = (int(audio_latent["samples"].shape[2])
+                           if audio_latent is not None else 0)
+
+            spec = model.model_options.get("transformer_options", {}).get("promptrelay_spec")
+            stride = int((spec or {}).get("temporal_stride", 8) or 8)
+            overlap_lat = max(1, int(round(float(refine_overlap_frames) / stride)))
+            segment_lengths = ((spec or {}).get("segment_lengths")
+                               if refine_chunk_mode == "prompt groups" else None)
+            chunks = plan_chunks(video_total, segment_lengths, overlap_lat, fallback_core=32)
+            do_chunks = bool(chunked_refinement) and len(chunks) > 1
+
+            if not do_chunks:
+                guider = cls._run("CFGGuider", model=model, positive=positive,
+                                  negative=negative, cfg=float(cfg))[0]
+                sampled = cls._run("SamplerCustomAdvanced", noise=_FixedNoise(full_noise),
+                                   guider=guider, sampler=sampler, sigmas=sig,
+                                   latent_image=full_av)[0]
+                if audio_latent is not None:
+                    vid_lat, aud_lat = cls._run(
+                        "LTXVSeparateAVLatent", av_latent=sampled)[:2]
+                else:
+                    vid_lat, aud_lat = sampled, None
+                del guider, sampled
             else:
-                vid_lat, aud_lat = sampled, None
+                log.info("[LTX Station Upscale] chunked refinement: %d chunks, "
+                         "%d latent-frame overlap (%d pixel frames)",
+                         len(chunks), overlap_lat, overlap_lat * stride)
+                if getattr(full_noise, "is_nested", False):
+                    noise_video, noise_audio = full_noise.unbind()
+                else:
+                    noise_video, noise_audio = full_noise, None
+                video_cores, audio_cores = [], []
+                for chunk in chunks:
+                    cls._progress(node_id, "sample",
+                                  f"Refining chunk {chunk.index + 1}/{len(chunks)}",
+                                  chunk.index + 1, len(chunks))
+                    log.info("[LTX Station Upscale] refine chunk %d/%d: core [%d:%d], "
+                             "window [%d:%d] latent frames", chunk.index + 1,
+                             len(chunks), chunk.core_start, chunk.core_end,
+                             chunk.window_start, chunk.window_end)
 
-            # These objects are refinement-only and otherwise keep model/tensor
+                    v_chunk = _latent_slice(up, chunk.window_start, chunk.window_end)
+                    nv = slice_tensor_time(noise_video, chunk.window_start, chunk.window_end)
+                    a_chunk = None
+                    na = None
+                    if audio_latent is not None:
+                        aw0, aw1 = proportional_bounds(
+                            chunk.window_start, chunk.window_end, video_total, audio_total)
+                        a_chunk = _latent_slice(audio_latent, aw0, aw1)
+                        na = slice_tensor_time(noise_audio, aw0, aw1)
+                        av_chunk = cls._run("LTXVConcatAVLatent",
+                                            video_latent=v_chunk,
+                                            audio_latent=a_chunk)[0]
+                        chunk_noise = comfy.nested_tensor.NestedTensor((nv, na))
+                    else:
+                        aw0 = aw1 = 0
+                        av_chunk = v_chunk
+                        chunk_noise = nv
+
+                    chunk_model = model.clone()
+                    if spec:
+                        q = shifted_promptrelay_segments(spec, chunk.window_start)
+                        tpf = int(v_chunk["samples"].shape[3] * v_chunk["samples"].shape[4])
+                        chunk_mask = create_mask_fn(
+                            q, tpf, chunk.window_end - chunk.window_start)
+                        chunk_model.model_options.setdefault(
+                            "transformer_options", {})["promptrelay_mask_fn"] = chunk_mask
+                    guider = cls._run("CFGGuider", model=chunk_model,
+                                      positive=positive, negative=negative,
+                                      cfg=float(cfg))[0]
+                    sampled = cls._run(
+                        "SamplerCustomAdvanced", noise=_FixedNoise(chunk_noise),
+                        guider=guider, sampler=sampler, sigmas=sig,
+                        latent_image=av_chunk)[0]
+                    if audio_latent is not None:
+                        cv, ca = cls._run("LTXVSeparateAVLatent", av_latent=sampled)[:2]
+                    else:
+                        cv, ca = sampled, None
+
+                    c0, c1 = chunk.core_in_window
+                    video_cores.append(_latent_slice(cv, c0, c1))
+                    if ca is not None:
+                        ac0_global, ac1_global = proportional_bounds(
+                            chunk.core_start, chunk.core_end, video_total, audio_total)
+                        ac0 = max(0, ac0_global - aw0)
+                        ac1 = max(ac0, ac1_global - aw0)
+                        if ac1 > ac0:
+                            audio_cores.append(_latent_slice(ca, ac0, ac1))
+                    del v_chunk, a_chunk, av_chunk, chunk_noise, chunk_model
+                    del guider, sampled, cv, ca
+                    _stage_cleanup(f"after refine chunk {chunk.index + 1}",
+                                   bool(unload_between_stages), unload_models=False)
+
+                vid_lat = _latent_from_cores(video_cores)
+                aud_lat = _latent_from_cores(audio_cores)
+                if int(vid_lat["samples"].shape[2]) != video_total:
+                    raise RuntimeError("chunked refinement assembled the wrong video length")
+                del video_cores, audio_cores
+
+            # These objects are refinement-only and otherwise keep tensor
             # references alive through the much larger VAE decode.
-            del guider, sampler, sig, noise, sampled, av, up
+            del sampler, sig, noise_factory, full_noise, full_av, up
 
             # 4. Decode. Same escalation idea as the director: the transformer is
             #    still resident and a 2x latent is large, so free it first.
