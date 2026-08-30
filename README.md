@@ -148,6 +148,10 @@ Two things worth understanding:
   model and re-encoded by the other. That is inherent to crossing models. When
   the source is our own director, use the latent node instead.
 
+`example_workflows/H3_to_LTX_4K.json` is a pre-wired version of exactly this:
+the H3 Director rendering at 864x480, upscaled to 3456x1920. It needs the
+MiniMax H3 Director pack installed as well as this one.
+
 Internally it is `VAEEncode` -> `CLIPTextEncode` x2 -> `LTXVConditioning`
 (-> `LTXVAudioVAEEncode` for audio), then it hands off to the latent node, so
 the upsample / refine / decode / RTX chain exists in exactly one place.

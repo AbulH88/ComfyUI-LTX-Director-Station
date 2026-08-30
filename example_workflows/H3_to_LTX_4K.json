@@ -1,0 +1,928 @@
+{
+ "id": "h3-to-ltx-4k",
+ "revision": 0,
+ "last_node_id": 100,
+ "last_link_id": 18,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "UNETLoader",
+   "pos": [
+    -1180,
+    60
+   ],
+   "size": [
+    420,
+    82
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "links": [
+      1
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "UNETLoader"
+   },
+   "widgets_values": [
+    "MinimaxH3\\minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+    "default"
+   ],
+   "title": "H3 UNET",
+   "color": "#653"
+  },
+  {
+   "id": 20,
+   "type": "ModelAttentionBackend",
+   "pos": [
+    -1180,
+    190
+   ],
+   "size": [
+    420,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "links": [
+      2
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "ModelAttentionBackend"
+   },
+   "widgets_values": [
+    "comfy kitchen attention"
+   ],
+   "color": "#653"
+  },
+  {
+   "id": 21,
+   "type": "LoraLoaderModelOnly",
+   "pos": [
+    -1180,
+    290
+   ],
+   "size": [
+    420,
+    82
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoraLoaderModelOnly"
+   },
+   "widgets_values": [
+    "MiniMax H3\\Kijai Lora\\MiniMax-H3-FL2VA-Acc-8Step_pruned_comfy.safetensors",
+    1
+   ],
+   "title": "H3 8-step Acc LoRA",
+   "color": "#653"
+  },
+  {
+   "id": 2,
+   "type": "CLIPLoader",
+   "pos": [
+    -1180,
+    420
+   ],
+   "size": [
+    420,
+    110
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "CLIP",
+     "type": "CLIP",
+     "links": [
+      4
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CLIPLoader"
+   },
+   "widgets_values": [
+    "MiniMaxh3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+    "minimax",
+    "default"
+   ],
+   "title": "H3 CLIP (Qwen3-VL)",
+   "color": "#653"
+  },
+  {
+   "id": 3,
+   "type": "VAELoader",
+   "pos": [
+    -1180,
+    570
+   ],
+   "size": [
+    420,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      5
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAELoader"
+   },
+   "widgets_values": [
+    "MinimaxH3\\minimax_h3_video_vae_fp16.safetensors"
+   ],
+   "title": "H3 Video VAE",
+   "color": "#653"
+  },
+  {
+   "id": 4,
+   "type": "VAELoader",
+   "pos": [
+    -1180,
+    670
+   ],
+   "size": [
+    420,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      6
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAELoader"
+   },
+   "widgets_values": [
+    "MinimaxH3\\minimax_h3_audio_vae_fp32.safetensors"
+   ],
+   "title": "H3 Audio VAE",
+   "color": "#653"
+  },
+  {
+   "id": 12,
+   "type": "MiniMaxH3Director",
+   "pos": [
+    -700,
+    60
+   ],
+   "size": [
+    940,
+    1200
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 3
+    },
+    {
+     "name": "video_vae",
+     "type": "VAE",
+     "link": 5
+    },
+    {
+     "name": "audio_vae",
+     "type": "VAE",
+     "link": 6
+    },
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      7
+     ]
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "links": [
+      8
+     ]
+    },
+    {
+     "name": "fps",
+     "type": "FLOAT",
+     "links": [
+      9
+     ]
+    },
+    {
+     "name": "frame_count",
+     "type": "INT",
+     "links": []
+    },
+    {
+     "name": "source_images",
+     "type": "IMAGE",
+     "links": []
+    },
+    {
+     "name": "report",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "images_pre_refine",
+     "type": "IMAGE",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "MiniMaxH3Director"
+   },
+   "widgets_values": [
+    "t2v — 文生视频(Text to Video)",
+    "",
+    "Sampling settings",
+    1,
+    0,
+    "randomize",
+    24,
+    864,
+    480,
+    864,
+    124,
+    "",
+    "Advanced sampling",
+    25,
+    "res_multistep",
+    "simple",
+    12,
+    3,
+    "Performance",
+    true,
+    false,
+    ""
+   ],
+   "title": "MiniMax H3 Director",
+   "color": "#653"
+  },
+  {
+   "id": 30,
+   "type": "UNETLoader",
+   "pos": [
+    300,
+    60
+   ],
+   "size": [
+    400,
+    82
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL",
+     "links": [
+      10
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "UNETLoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "default"
+   ],
+   "title": "LTX 2.5 UNET",
+   "color": "#3f789e"
+  },
+  {
+   "id": 31,
+   "type": "CLIPLoader",
+   "pos": [
+    300,
+    190
+   ],
+   "size": [
+    400,
+    110
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "CLIP",
+     "type": "CLIP",
+     "links": [
+      11
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CLIPLoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+    "ltxv",
+    "default"
+   ],
+   "title": "LTX 2.5 CLIP (Gemma4)",
+   "color": "#3f789e"
+  },
+  {
+   "id": 32,
+   "type": "VAELoader",
+   "pos": [
+    300,
+    340
+   ],
+   "size": [
+    400,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      12
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAELoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\ltx-2.5-video-vae-bf16.safetensors"
+   ],
+   "title": "LTX 2.5 Video VAE",
+   "color": "#3f789e"
+  },
+  {
+   "id": 33,
+   "type": "VAELoader",
+   "pos": [
+    300,
+    440
+   ],
+   "size": [
+    400,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VAE",
+     "type": "VAE",
+     "links": [
+      13
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAELoader"
+   },
+   "widgets_values": [
+    "LTX 2.5\\ltx-2.5-audio-vae-bf16.safetensors"
+   ],
+   "title": "LTX 2.5 Audio VAE",
+   "color": "#3f789e"
+  },
+  {
+   "id": 34,
+   "type": "LatentUpscaleModelLoader",
+   "pos": [
+    300,
+    540
+   ],
+   "size": [
+    400,
+    58
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "LATENT_UPSCALE_MODEL",
+     "type": "LATENT_UPSCALE_MODEL",
+     "links": [
+      14
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LatentUpscaleModelLoader"
+   },
+   "widgets_values": [
+    "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+   ],
+   "title": "LTX Latent Upscaler x2",
+   "color": "#3f789e"
+  },
+  {
+   "id": 40,
+   "type": "LTXStationVideoUpscale",
+   "pos": [
+    760,
+    60
+   ],
+   "size": [
+    450,
+    420
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 7
+    },
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 10
+    },
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 11
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 12
+    },
+    {
+     "name": "upscale_model",
+     "type": "LATENT_UPSCALE_MODEL",
+     "link": 14
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "link": 8
+    },
+    {
+     "name": "audio_vae",
+     "type": "VAE",
+     "link": 13
+    },
+    {
+     "name": "frame_rate",
+     "type": "FLOAT",
+     "link": 9,
+     "widget": {
+      "name": "frame_rate"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      15
+     ]
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "links": [
+      16
+     ]
+    },
+    {
+     "name": "frame_rate",
+     "type": "FLOAT",
+     "links": [
+      17
+     ]
+    },
+    {
+     "name": "frame_count",
+     "type": "INT",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LTXStationVideoUpscale"
+   },
+   "widgets_values": [
+    42,
+    "fixed",
+    1,
+    "euler_ancestral",
+    "0.85, 0.7250, 0.4219, 0.0",
+    24,
+    "",
+    "worst quality, blurry, jittery, distorted",
+    true,
+    "ULTRA",
+    2
+   ],
+   "title": "LTX Station Video Upscale (4K)",
+   "color": "#b58"
+  },
+  {
+   "id": 50,
+   "type": "CreateVideo",
+   "pos": [
+    1270,
+    60
+   ],
+   "size": [
+    300,
+    130
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 15
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "link": 16
+    },
+    {
+     "name": "fps",
+     "type": "FLOAT",
+     "link": 17,
+     "widget": {
+      "name": "fps"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      18
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CreateVideo"
+   },
+   "widgets_values": [
+    24,
+    8,
+    "sRGB"
+   ],
+   "color": "#b58"
+  },
+  {
+   "id": 51,
+   "type": "SaveVideo",
+   "pos": [
+    1270,
+    240
+   ],
+   "size": [
+    400,
+    130
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "link": 18
+    }
+   ],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "SaveVideo"
+   },
+   "widgets_values": [
+    "video/H3_to_LTX_4K",
+    "auto",
+    "auto",
+    "auto"
+   ],
+   "color": "#b58"
+  },
+  {
+   "id": 90,
+   "type": "MarkdownNote",
+   "pos": [
+    -1700,
+    60
+   ],
+   "size": [
+    480,
+    700
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "MarkdownNote"
+   },
+   "widgets_values": [
+    "# MiniMax H3 → LTX 2.5 → 4K\n\nH3 renders the video. LTX 2.5 upscales it to 4K.\n\n## Two model sets, do not mix them\nOrange nodes = **H3** models. Blue nodes = **LTX 2.5** models.\nThe upscale node needs the *LTX* transformer, CLIP and VAEs — not H3's.\n\n## Before the first run\n1. Re-pick every loader from your own dropdowns.\n2. Build your shot in the **H3 Director** timeline as usual.\n3. **Type a prompt on the upscale node.** This matters — see below.\n4. Queue.\n\n## Why the upscale node has its own prompt\nThe refine pass runs in LTX latent space, and H3's conditioning means\nnothing there — H3's director does not even output one, only images and\naudio. So the node builds fresh LTX conditioning from its own `prompt`\nfield. A short description of the shot is enough. Leave it empty for an\nunguided polish.\n\n## What it costs\nFrames are decoded by H3 and re-encoded by LTX, which loses a little\ndetail. Unavoidable when crossing models. If the source were our own LTX\ndirector you would use `LTX Director Station Upscale (4K)` instead and\nskip the round trip.\n\n## Sizes\nH3 renders 864x480 here. The chain doubles the latent, refines, then RTX\ndoubles again → **3456x1920**. Raise H3's width/height for more.\n\n## If VRAM is tight\n`clear_vram_between_segments` is already on. You can also turn off\n`rtx_super_resolution` to stop at 2x."
+   ],
+   "title": "README — start here",
+   "color": "#432",
+   "bgcolor": "#653"
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   0,
+   20,
+   0,
+   "MODEL"
+  ],
+  [
+   2,
+   20,
+   0,
+   21,
+   0,
+   "MODEL"
+  ],
+  [
+   3,
+   21,
+   0,
+   12,
+   0,
+   "MODEL"
+  ],
+  [
+   4,
+   2,
+   0,
+   12,
+   3,
+   "CLIP"
+  ],
+  [
+   5,
+   3,
+   0,
+   12,
+   1,
+   "VAE"
+  ],
+  [
+   6,
+   4,
+   0,
+   12,
+   2,
+   "VAE"
+  ],
+  [
+   7,
+   12,
+   0,
+   40,
+   0,
+   "IMAGE"
+  ],
+  [
+   8,
+   12,
+   1,
+   40,
+   5,
+   "AUDIO"
+  ],
+  [
+   9,
+   12,
+   2,
+   40,
+   7,
+   "FLOAT"
+  ],
+  [
+   10,
+   30,
+   0,
+   40,
+   1,
+   "MODEL"
+  ],
+  [
+   11,
+   31,
+   0,
+   40,
+   2,
+   "CLIP"
+  ],
+  [
+   12,
+   32,
+   0,
+   40,
+   3,
+   "VAE"
+  ],
+  [
+   13,
+   33,
+   0,
+   40,
+   6,
+   "VAE"
+  ],
+  [
+   14,
+   34,
+   0,
+   40,
+   4,
+   "LATENT_UPSCALE_MODEL"
+  ],
+  [
+   15,
+   40,
+   0,
+   50,
+   0,
+   "IMAGE"
+  ],
+  [
+   16,
+   40,
+   1,
+   50,
+   1,
+   "AUDIO"
+  ],
+  [
+   17,
+   40,
+   2,
+   50,
+   2,
+   "FLOAT"
+  ],
+  [
+   18,
+   50,
+   0,
+   51,
+   0,
+   "VIDEO"
+  ]
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "title": "MiniMax H3 — renders the video",
+   "bounding": [
+    -1200,
+    10,
+    1460,
+    1270
+   ],
+   "color": "#653",
+   "font_size": 24,
+   "flags": {}
+  },
+  {
+   "id": 2,
+   "title": "LTX 2.5 models",
+   "bounding": [
+    280,
+    10,
+    440,
+    620
+   ],
+   "color": "#3f789e",
+   "font_size": 24,
+   "flags": {}
+  },
+  {
+   "id": 3,
+   "title": "Upscale to 4K",
+   "bounding": [
+    740,
+    10,
+    490,
+    500
+   ],
+   "color": "#b58",
+   "font_size": 24,
+   "flags": {}
+  },
+  {
+   "id": 4,
+   "title": "Output",
+   "bounding": [
+    1250,
+    10,
+    450,
+    400
+   ],
+   "color": "#b58",
+   "font_size": 24,
+   "flags": {}
+  }
+ ],
+ "config": {},
+ "extra": {
+  "note": "H3 to LTX 2.5 4K upscale",
+  "ds": {
+   "scale": 0.4,
+   "offset": [
+    1850,
+    200
+   ]
+  }
+ },
+ "version": 0.4
+}
