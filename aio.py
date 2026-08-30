@@ -75,6 +75,23 @@ def _is_oom(exc: BaseException) -> bool:
     return "out of memory" in text or "outofmemory" in text or "cuda error" in text
 
 
+def _tree_to_cpu(value):
+    """Move completed preview media off CUDA without changing its container shape."""
+    try:
+        import torch
+        if isinstance(value, torch.Tensor):
+            return value.detach().cpu()
+    except Exception:
+        return value
+    if isinstance(value, dict):
+        return {key: _tree_to_cpu(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_tree_to_cpu(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_tree_to_cpu(item) for item in value)
+    return value
+
+
 def build_aio(base_director, guide_cls, crop_cls, execute_node, unpack):
     """Create the All-in-One class.
 
@@ -594,6 +611,13 @@ def build_aio(base_director, guide_cls, crop_cls, execute_node, unpack):
                 frame_count = int(images.shape[0])
             except Exception:
                 frame_count = 0
+
+            # The downstream 4K node consumes final_lat, not these decoded
+            # previews. Keeping an 80-second IMAGE batch on CUDA can pin many
+            # gigabytes while the 20 GB refinement model is staged.
+            images = _tree_to_cpu(images)
+            audio = _tree_to_cpu(audio)
+            _cleanup_vram(unload_models=False)
 
             cls._progress(node_id, "finish", "Done", 4, 4)
             log.info("[LTX Station AIO] finished: %d frame(s) at %.2f fps",

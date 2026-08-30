@@ -23,6 +23,7 @@ Wire it straight to LTX Director Station (All-in-One) using that node's
 video_latent / audio_latent / positive / negative / model outputs.
 """
 
+import gc
 import logging
 
 import comfy.samplers
@@ -37,6 +38,39 @@ DECODE_TILE = 992
 DECODE_OVERLAP = 64
 DECODE_TEMPORAL = 128
 DECODE_TEMPORAL_OVERLAP = 32
+
+
+def _cuda_memory_mb():
+    """Best-effort CUDA allocation snapshot; unavailable CUDA is not an error."""
+    try:
+        import torch
+        if not torch.cuda.is_available():
+            return None
+        return (
+            torch.cuda.memory_allocated() / (1024 * 1024),
+            torch.cuda.memory_reserved() / (1024 * 1024),
+        )
+    except Exception:
+        return None
+
+
+def _stage_cleanup(stage: str, enabled: bool, unload_models: bool = True) -> None:
+    """Release dead references/models at a safe pipeline stage boundary."""
+    if not enabled:
+        log.info("[LTX Station Upscale] cleanup %s: disabled", stage)
+        return
+    before = _cuda_memory_mb()
+    gc.collect()
+    _cleanup_vram(unload_models=unload_models)
+    after = _cuda_memory_mb()
+    if before is not None and after is not None:
+        log.info(
+            "[LTX Station Upscale] cleanup %s: unload=%s, "
+            "CUDA %.0f/%.0f MB -> %.0f/%.0f MB (allocated/reserved)",
+            stage, unload_models, before[0], before[1], after[0], after[1],
+        )
+    else:
+        log.info("[LTX Station Upscale] cleanup %s: unload=%s", stage, unload_models)
 
 
 def build_upscale(execute_node, unpack):
@@ -105,6 +139,12 @@ def build_upscale(execute_node, unpack):
                                    default="ULTRA", optional=True),
                     io.Float.Input("rtx_multiplier", default=2.0, min=1.0, max=4.0, step=0.5,
                                    optional=True),
+                    io.Boolean.Input(
+                        "unload_between_stages", default=True, optional=True,
+                        tooltip="Explicitly unload inactive models and clear CUDA cache "
+                                "between latent upscale, 2x refinement, final decode, and "
+                                "RTX super resolution. Recommended for long timelines.",
+                    ),
                 ],
                 outputs=[
                     io.Image.Output(display_name="images"),
@@ -162,13 +202,15 @@ def build_upscale(execute_node, unpack):
                     seed=42, cfg=1.0, sampler_name="euler_ancestral",
                     sigmas="0.85, 0.7250, 0.4219, 0.0", ref_strength=1.0,
                     rtx_super_resolution=True, rtx_quality="ULTRA", rtx_multiplier=2.0,
+                    unload_between_stages=True,
                     **_ignored) -> io.NodeOutput:
 
             node_id = getattr(getattr(cls, "hidden", None), "unique_id", None)
 
             # 1. Double the latent.
             cls._progress(node_id, "upscale", "Upscaling latent x2", 0, 4)
-            _cleanup_vram(unload_models=False)
+            _stage_cleanup("before latent upscale", bool(unload_between_stages),
+                           unload_models=True)
             up = cls._run("LTXVLatentUpsampler", samples=video_latent,
                           upscale_model=upscale_model, vae=vae)[0]
 
@@ -179,6 +221,12 @@ def build_upscale(execute_node, unpack):
                                   latent=up, strength=float(ref_strength), bypass=False)[0]
                 except Exception as exc:
                     log.warning("[LTX Station Upscale] ref_image re-anchor skipped: %s", exc)
+
+            # The doubled latent is independent of the original input. Drop the
+            # original and the upscaler handle before staging the 20 GB refiner.
+            del video_latent, upscale_model
+            _stage_cleanup("before 2x refinement", bool(unload_between_stages),
+                           unload_models=True)
 
             # 3. Short refine pass over the doubled latent.
             cls._progress(node_id, "sample", "Refining at 2x", 1, 4)
@@ -201,10 +249,15 @@ def build_upscale(execute_node, unpack):
             else:
                 vid_lat, aud_lat = sampled, None
 
+            # These objects are refinement-only and otherwise keep model/tensor
+            # references alive through the much larger VAE decode.
+            del guider, sampler, sig, noise, sampled, av, up
+
             # 4. Decode. Same escalation idea as the director: the transformer is
             #    still resident and a 2x latent is large, so free it first.
             cls._progress(node_id, "decode", "Decoding frames", 2, 4)
-            _cleanup_vram(unload_models=True)
+            _stage_cleanup("before final decode", bool(unload_between_stages),
+                           unload_models=True)
 
             def _decode(temporal):
                 return cls._run("VAEDecodeTiled", samples=vid_lat, vae=vae,
@@ -231,7 +284,11 @@ def build_upscale(execute_node, unpack):
             # 5. RTX Video Super Resolution -> 4K.
             if rtx_super_resolution:
                 cls._progress(node_id, "rtx", "RTX Super Resolution", 3, 4)
-                _cleanup_vram(unload_models=True)
+                # Decoding is complete; the refined latent and VAE do not need
+                # to remain resident while RTX VSR processes the image batch.
+                del vid_lat
+                _stage_cleanup("before RTX super resolution",
+                               bool(unload_between_stages), unload_models=True)
                 if _nodes().get("RTXVideoSuperResolution") is None:
                     log.warning("[LTX Station Upscale] RTXVideoSuperResolution not "
                                 "installed (comfyui_nvidia_rtx_nodes) - returning the "
@@ -273,7 +330,8 @@ def build_upscale(execute_node, unpack):
             # 6. Audio straight through.
             audio = None
             if audio_vae is not None and aud_lat is not None:
-                _cleanup_vram(unload_models=False)
+                _stage_cleanup("before audio decode", bool(unload_between_stages),
+                               unload_models=True)
                 try:
                     audio = cls._run("LTXVAudioVAEDecode",
                                      samples=aud_lat, audio_vae=audio_vae)[0]
