@@ -4353,8 +4353,12 @@ class MiniMaxH3DirectorEditor {
         this.updateStageVisibility();
         this.updateLiveSamplePanel();
         this.syncExternalGroupsTimeline();
-        // r2v keeps bd-split visible so the shared「公共参数」panel can sit above batch cards.
-        this.root.querySelector(".bd-split")?.classList.toggle("hidden", (isBatch && !isR2v) || isFl2v);
+        // LTX Station needs the global prompt during I2V batches.  The upstream
+        // H3 UI hides the entire split panel for ordinary batch modes, which
+        // also hides the global-prompt textarea even though the LTX backend
+        // consumes it.  Keep the panel available for I2V as well as R2V.
+        const isI2v = isBatch && taskKey === "i2v";
+        this.root.querySelector(".bd-split")?.classList.toggle("hidden", (isBatch && !isR2v && !isI2v) || isFl2v);
         this.batchPanel?.classList.toggle("hidden", !isBatch);
         this.root?.classList.toggle("bd-batch-fill", !!isBatch);
         this.fl2vUi?.root?.classList.toggle("hidden", !isFl2v);
@@ -5441,8 +5445,9 @@ class MiniMaxH3DirectorEditor {
         const global = this.isGlobalMode();
         const r2vCommon = this.usesR2vCommonPanel();
         const r2vOn = this.isR2vCommonEnabled();
-        this.globalPanel.style.display = (global || r2vCommon) ? "flex" : "none";
-        this.segmentPanel.style.display = (global || r2vCommon) ? "none" : "flex";
+        const ltxI2vBatch = this.isImageBatch() && this.getTaskKey() === "i2v";
+        this.globalPanel.style.display = (global || r2vCommon || ltxI2vBatch) ? "flex" : "none";
+        this.segmentPanel.style.display = (global || r2vCommon || ltxI2vBatch) ? "none" : "flex";
         this.syncR2vCommonCollapse();
         this.updateReferenceImageVisibility({
             // Show shared ref chrome only when r2v common is enabled (expanded).

@@ -2496,6 +2496,34 @@ function appendBatchCard(list, editor, seg, index, ctx) {
             }
             meta.appendChild(secRow);
         }
+        // MiniMax H3 has no LTX image-guide strength, so the upstream cards do
+        // not expose one.  Persist it on the segment; aio.py translates this
+        // value to the LTX Director guide_strength list at queue time.
+        if (key === "i2v") {
+            const guideRow = document.createElement("label");
+            guideRow.className = "bd-batch-fc bd-ltx-guide-strength";
+            const initialGuide = Number.isFinite(Number(seg.guideStrength))
+                ? Math.min(1, Math.max(0.05, Number(seg.guideStrength)))
+                : 0.80;
+            seg.guideStrength = initialGuide;
+            guideRow.innerHTML = `Guide <input type="number" data-batch-guide-index="${index}" data-batch-seg-id="${seg.id || ""}" min="0.05" max="1" step="0.05" value="${initialGuide.toFixed(2)}" title="LTX image-guide strength: lower allows more motion; higher preserves the source image more strongly.">`;
+            const guideInput = guideRow.querySelector("input");
+            const applyGuide = () => {
+                const liveIdx = (editor.timeline.segments || []).findIndex((s) => s?.id && s.id === seg.id);
+                const live = editor.timeline.segments?.[liveIdx >= 0 ? liveIdx : index];
+                if (!live) return;
+                const raw = Number(guideInput.value);
+                const value = Number.isFinite(raw) ? Math.min(1, Math.max(0.05, raw)) : 0.80;
+                live.guideStrength = value;
+                guideInput.value = value.toFixed(2);
+                editor.commit?.(false, { syncTimeline: true });
+                editor.flushTimelineSync?.();
+            };
+            guideInput.onclick = (e) => e.stopPropagation();
+            guideInput.onchange = applyGuide;
+            guideInput.onblur = applyGuide;
+            meta.appendChild(guideRow);
+        }
         if (!externalLocked) {
             const del = document.createElement("button");
             del.type = "button";
