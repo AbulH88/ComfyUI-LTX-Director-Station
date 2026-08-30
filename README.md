@@ -25,6 +25,7 @@ Then restart ComfyUI. No extra Python dependencies.
 |---|---|
 | **LTX Director Station (All-in-One)** | The whole pipeline in one node, with the H3-style timeline UI. This is the one you want. |
 | **LTX Director Station Upscale (4K)** | Second pass: latent x2 -> refine -> tiled decode -> RTX VSR x2. Wire it to the All-in-One node. |
+| **LTX Station Video Upscale (4K, from images)** | Same 4K chain, but entered from *images* - so it upscales output from the MiniMax H3 Director, a video loader, or any other source. |
 | LTX Director Station (H3 style) | The plain director, for wiring a graph by hand. |
 | LTX Director Guide (Station) | Applies guides/keyframes to conditioning. |
 | LTX Director Crop Guides (Station) | Crops guide frames back off the latent. |
@@ -118,6 +119,38 @@ machine it was built on, so re-pick each one from your own dropdown.
 
 **If VRAM is tight** - turn on `low_vram` on the Director, or turn off
 `rtx_super_resolution` on the Upscale node.
+
+## Upscaling video from another model (e.g. MiniMax H3)
+
+`LTX Director Station Upscale (4K)` starts from a latent, so it only works with
+our own director. To upscale frames from anything else, use **LTX Station Video
+Upscale (4K, from images)**.
+
+Wire the source's outputs straight in:
+
+| MiniMax H3 Director | -> | LTX Station Video Upscale |
+|---|---|---|
+| `images` | -> | `images` |
+| `audio`  | -> | `audio` (needs `audio_vae` too) |
+| `fps`    | -> | `frame_rate` |
+
+It also needs the LTX 2.5 `model`, `clip`, `vae` and `upscale_model` - the LTX
+transformer, **not** the source model's.
+
+Two things worth understanding:
+
+* **You have to type a prompt on this node.** The refine pass runs in LTX latent
+  space, and a foreign model's conditioning is meaningless there - H3's director
+  does not even expose one, it outputs images and audio only. So the node builds
+  fresh LTX conditioning from the `prompt` field. A short description of the shot
+  is enough; leave it empty for an unguided polish.
+* **It is slightly lossier than the latent path.** Frames are decoded by one
+  model and re-encoded by the other. That is inherent to crossing models. When
+  the source is our own director, use the latent node instead.
+
+Internally it is `VAEEncode` -> `CLIPTextEncode` x2 -> `LTXVConditioning`
+(-> `LTXVAudioVAEEncode` for audio), then it hands off to the latent node, so
+the upsample / refine / decode / RTX chain exists in exactly one place.
 
 ## Licence and attribution
 

@@ -169,6 +169,7 @@ def _build():
         log.warning("[LTX Director Station] All-in-One node not registered: %s", exc)
 
     # Second-pass latent upscale + refine + tiled decode + RTX super resolution.
+    up_cls = None
     try:
         from .vendor.ltx_director import _execute_comfy_node, _unpack
         from .upscale import build_upscale
@@ -178,6 +179,20 @@ def _build():
         NODE_DISPLAY_NAME_MAPPINGS["LTXDirectorStationUpscale"] = "LTX Director Station Upscale (4K)"
     except Exception as exc:
         log.warning("[LTX Director Station] Upscale node not registered: %s", exc)
+
+    # Same 4K chain, but entered from IMAGES instead of a latent, so it can be
+    # driven by the MiniMax H3 Director or any other frame source. It delegates
+    # to up_cls, hence the dependency on the block above.
+    if up_cls is not None:
+        try:
+            from .video_upscale import build_video_upscale
+
+            vup_cls = build_video_upscale(up_cls)
+            NODE_CLASS_MAPPINGS["LTXStationVideoUpscale"] = vup_cls
+            NODE_DISPLAY_NAME_MAPPINGS["LTXStationVideoUpscale"] = (
+                "LTX Station Video Upscale (4K, from images)")
+        except Exception as exc:
+            log.warning("[LTX Director Station] Video Upscale node not registered: %s", exc)
 
     log.info(
         "[LTX Director Station] registered %d nodes: %s",
